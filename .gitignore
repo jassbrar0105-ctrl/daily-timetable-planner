@@ -24,3 +24,10 @@ htmlcov/
 build/
 dist/
 *.egg-info/
+
+
+# Ruff cache
+.ruff_cache/
+
+# Personal planner data
+data/planner_data.json
