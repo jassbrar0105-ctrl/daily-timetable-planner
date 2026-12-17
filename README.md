@@ -1,0 +1,142 @@
+# Daily Timetable Planner
+
+## Project Overview
+
+Daily Timetable Planner is a Python-based application
+developed using Streamlit.
+
+The application helps users organise weekly schedules,
+manage daily tasks, and avoid scheduling conflicts.
+
+This project was developed as part of a Programming Lab
+module evaluation.
+
+## Features
+
+### 1. Weekly Timetable
+- View events organised by weekday.
+- Create events with starting and ending times.
+- Schedule events across multiple weekdays.
+- Edit existing events.
+- Delete individual or multiple occurrences.
+- Detect overlapping events.
+
+### 2. Task Management
+- Create tasks.
+- Assign High, Medium, or Low priority.
+- Edit task information.
+- Mark tasks as completed.
+- Delete tasks.
+- Organise pending tasks by priority.
+
+### 3. Data Storage
+- Save tasks and timetable events in JSON format.
+- Automatically load previously saved data.
+- Preserve task completion status.
+
+### 4. Input Validation
+- Prevent empty task titles.
+- Validate task priorities.
+- Validate weekdays and time formats.
+- Reject invalid event durations.
+
+## Technologies Used
+
+- Python
+- Streamlit
+- JSON
+- pytest
+- pytest-cov
+- Git and GitHub
+
+## Project Architecture
+
+The application separates its responsibilities into
+three main components:
+
+### Models
+Contains the Task and TimetableSlot classes.
+
+### Services
+Contains business logic and JSON storage operations.
+
+### User Interface
+Contains the Streamlit application.
+
+### Tests
+Contains automated tests for models and services.
+
+## Installation
+
+### 1. Clone the repository
+
+git clone https://github.com/jassbrar0105-ctrl/daily-timetable-planner.git
+
+### 2. Navigate to the project
+
+cd daily-timetable-planner
+
+### 3. Create a virtual environment
+
+python -m venv venv
+
+### 4. Activate the environment (Windows)
+
+venv\Scripts\activate
+
+### 5. Install dependencies
+
+python -m pip install -r requirements.txt
+
+## Running the Application
+
+From the project root, execute:
+
+python -m streamlit run src/ui/streamlit_app.py
+
+The application will open in a web browser.
+
+## Running Automated Tests
+
+Execute:
+
+python -m pytest tests/ -v
+
+## Measuring Test Coverage
+
+Execute:
+
+python -m pytest tests/ --cov=src.models --cov=src.services --cov-report=term-missing
+
+## Testing Results
+
+At the time of documentation:
+
+- Automated tests: 36
+- Passing tests: 36
+- Models and services statement coverage: 98%
+
+Note: The coverage percentage does not include
+the Streamlit user interface.
+
+## Data Persistence
+
+Application data is stored in:
+
+data/planner_data.json
+
+The application uses JSON serialisation to save
+and reconstruct tasks and timetable events.
+
+## Future Improvements
+
+- Calendar export functionality.
+- Additional scheduling options.
+- Notifications and reminders.
+- Enhanced reporting and statistics.
+
+## Author
+
+Jaspreet Kaur Brar
+
+Programming Lab Project

@@ -18,12 +18,27 @@ class PlannerService:
 
         self.tasks = [task for task in self.tasks if task.task_id != task_id]
 
-    def edit_task(self, task_id, new_title, new_priority):
+    def edit_task(
+        self,
+        task_id: int,
+        new_title: str,
+        new_priority: str,
+    ) -> None:
+        """Edit an existing task after validating its details."""
+
+        if not isinstance(new_title, str) or not new_title.strip():
+            raise ValueError("Task title cannot be empty.")
+
+        if new_priority not in Task.VALID_PRIORITIES:
+            raise ValueError("Priority must be High, Medium or Low.")
 
         for task in self.tasks:
             if task.task_id == task_id:
-                task.title = new_title
+                task.title = new_title.strip()
                 task.priority = new_priority
+                return
+
+        raise ValueError(f"Task with ID {task_id} was not found.")
 
     def complete_task(self, task_id):
 

@@ -1,0 +1,6 @@
+# Application dependencies
+streamlit
+
+# Testing dependencies
+pytest
+pytest-cov

@@ -118,3 +118,22 @@ def test_exclude_event_from_conflict(planner):
     )
 
     assert conflict is None
+
+
+def test_edit_task_empty_title(planner):
+    planner.add_task("Study", "High")
+
+    with pytest.raises(ValueError):
+        planner.edit_task(1, "", "Medium")
+
+
+def test_edit_task_invalid_priority(planner):
+    planner.add_task("Study", "High")
+
+    with pytest.raises(ValueError):
+        planner.edit_task(1, "Study Python", "Urgent")
+
+
+def test_edit_nonexistent_task(planner):
+    with pytest.raises(ValueError):
+        planner.edit_task(999, "Study", "High")
