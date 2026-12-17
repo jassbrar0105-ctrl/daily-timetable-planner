@@ -102,40 +102,6 @@ def valid_duration(start_time, end_time):
     return start_time < end_time
 
 
-def find_time_conflict(day, start_time, end_time, exclude_indices=None):
-
-    excluded = set(exclude_indices or [])
-
-    def to_minutes(value):
-        hours, minutes = map(int, value.split(":"))
-        return hours * 60 + minutes
-
-    new_start = to_minutes(start_time)
-
-    # Without an end time, reserve the starting minute.
-    new_end = to_minutes(end_time) if end_time is not None else new_start + 1
-
-    for index, slot in enumerate(planner.timetable):
-        if index in excluded:
-            continue
-
-        if slot.day != day:
-            continue
-
-        existing_start = to_minutes(slot.time)
-
-        existing_end = (
-            to_minutes(slot.end_time)
-            if slot.end_time is not None
-            else existing_start + 1
-        )
-
-        if new_start < existing_end and new_end > existing_start:
-            return slot
-
-    return None
-
-
 # --------------------------------
 # CREATE AND EDIT POP-UP
 # --------------------------------
@@ -163,7 +129,9 @@ def planner_dialog():
                 "Event Title", value=draft.get("title", ""), key="event_title_input"
             )
 
-            if st.button("Next", key="event_title_next"):
+            col1, col2 = st.columns(2)
+
+            if col1.button("Next", key="event_title_next"):
                 if not valid_title(title):
                     st.error("Event title cannot be empty.")
 
@@ -171,6 +139,9 @@ def planner_dialog():
                     draft["title"] = title.strip()
                     st.session_state.wizard_step = 2
                     st.rerun()
+
+            if col2.button("Cancel", key="cancel_event_step1"):
+                close_dialog()
 
         # STEP 2: START AND END TIME
         elif step == 2:
@@ -195,7 +166,7 @@ def planner_dialog():
                     key="event_end_input",
                 )
 
-            col1, col2 = st.columns(2)
+            col1, col2, col3 = st.columns(3)
 
             if col1.button("Back", key="event_time_back"):
                 st.session_state.wizard_step = 1
@@ -212,16 +183,45 @@ def planner_dialog():
                     st.session_state.wizard_step = 3
                     st.rerun()
 
+            if col3.button("Cancel", key="cancel_event_step2"):
+                close_dialog()
+
         # STEP 3: SELECT DAYS
         elif step == 3:
+            start_time = draft["start_time"].strftime("%H:%M")
+
+            end_time = (
+                draft["end_time"].strftime("%H:%M")
+                if draft.get("end_time") is not None
+                else None
+            )
+
+            # Find weekdays without scheduling conflicts.
+            available_days = []
+
+            for day in DAYS:
+                conflict = planner.find_time_conflict(day, start_time, end_time)
+
+                if conflict is None:
+                    available_days.append(day)
+
+            previously_selected = [
+                day for day in draft.get("days", []) if day in available_days
+            ]
+
             selected_days = st.multiselect(
-                "Select Days",
-                DAYS,
-                default=draft.get("days", []),
+                "Select Available Days",
+                available_days,
+                default=previously_selected,
                 key="event_days_input",
             )
 
-            col1, col2 = st.columns(2)
+            unavailable_days = [day for day in DAYS if day not in available_days]
+
+            if unavailable_days:
+                st.caption("Unavailable days: " + ", ".join(unavailable_days))
+
+            col1, col2, col3 = st.columns(3)
 
             if col1.button("Back", key="event_days_back"):
                 draft["days"] = selected_days
@@ -243,7 +243,7 @@ def planner_dialog():
                     conflicts = []
 
                     for day in selected_days:
-                        conflict = find_time_conflict(day, start_time, end_time)
+                        conflict = planner.find_time_conflict(day, start_time, end_time)
 
                         if conflict is not None:
                             conflicts.append(
@@ -274,6 +274,9 @@ def planner_dialog():
                         save_data()
                         close_dialog()
 
+            if col3.button("Cancel", key="cancel_event_step3"):
+                close_dialog()
+
     # --------------------------------
     # CREATE TASK
     # --------------------------------
@@ -288,7 +291,9 @@ def planner_dialog():
                 "Task Title", value=draft.get("title", ""), key="task_title_input"
             )
 
-            if st.button("Next", key="task_title_next"):
+            col1, col2 = st.columns(2)
+
+            if col1.button("Next", key="task_title_next"):
                 if not valid_title(title):
                     st.error("Task title cannot be empty.")
 
@@ -297,10 +302,13 @@ def planner_dialog():
                     st.session_state.wizard_step = 2
                     st.rerun()
 
+            if col2.button("Cancel", key="cancel_task_step1"):
+                close_dialog()
+
         elif step == 2:
             priority = st.selectbox("Priority", PRIORITIES, key="task_priority_input")
 
-            col1, col2 = st.columns(2)
+            col1, col2, col3 = st.columns(3)
 
             if col1.button("Back", key="task_priority_back"):
                 st.session_state.wizard_step = 1
@@ -319,6 +327,9 @@ def planner_dialog():
 
                     save_data()
                     close_dialog()
+
+            if col3.button("Cancel", key="cancel_task_step2"):
+                close_dialog()
 
     # --------------------------------
     # EVENT OPTIONS
@@ -340,7 +351,7 @@ def planner_dialog():
 
         st.write(f"Time: {time_label}")
         st.divider()
-        col1, col2 = st.columns(2)
+        col1, col2, col3 = st.columns(3)
 
         if col1.button("Edit Event", key="open_event_editor"):
             st.session_state.dialog_action = "edit_event"
@@ -349,6 +360,9 @@ def planner_dialog():
         if col2.button("Delete Event", key="open_delete_confirmation"):
             st.session_state.dialog_action = "delete_event"
             st.rerun()
+
+        if col3.button("Cancel", key="cancel_event_details"):
+            close_dialog()
 
     # --------------------------------
     # DELETE EVENT
@@ -392,11 +406,7 @@ def planner_dialog():
 
         col1, col2 = st.columns(2)
 
-        if col1.button("Cancel", key="cancel_event_delete"):
-            st.session_state.dialog_action = "event_options"
-            st.rerun()
-
-        if col2.button("Delete Selected", key="confirm_event_delete", type="primary"):
+        if col1.button("Delete Selected", key="confirm_event_delete", type="primary"):
             if not selected_days:
                 st.error("Select at least one day.")
 
@@ -412,6 +422,10 @@ def planner_dialog():
 
                 save_data()
                 close_dialog()
+
+        if col2.button("Cancel", key="cancel_event_delete"):
+            st.session_state.dialog_action = "event_options"
+            st.rerun()
 
     # --------------------------------
     # EDIT EVENT
@@ -542,7 +556,7 @@ def planner_dialog():
             else:
                 conflicts = []
                 for day in new_days:
-                    conflict = find_time_conflict(
+                    conflict = planner.find_time_conflict(
                         day, new_start, new_end, exclude_indices=related_indices
                     )
 

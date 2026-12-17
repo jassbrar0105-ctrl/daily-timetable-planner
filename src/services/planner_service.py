@@ -70,3 +70,43 @@ class PlannerService:
 
             if new_end_time is not None:
                 slot.end_time = new_end_time
+
+    def find_time_conflict(
+        self,
+        day: str,
+        start_time: str,
+        end_time: str | None = None,
+        exclude_indices: list[int] | None = None,
+    ) -> TimetableSlot | None:
+        """Return the first event that overlaps the requested time."""
+
+        excluded = set(exclude_indices or [])
+
+        def to_minutes(value: str) -> int:
+            """Convert an HH:MM string into minutes after midnight."""
+            hours, minutes = map(int, value.split(":"))
+            return hours * 60 + minutes
+
+        new_start = to_minutes(start_time)
+
+        new_end = to_minutes(end_time) if end_time is not None else new_start + 1
+
+        for index, slot in enumerate(self.timetable):
+            if index in excluded:
+                continue
+
+            if slot.day != day:
+                continue
+
+            existing_start = to_minutes(slot.time)
+
+            existing_end = (
+                to_minutes(slot.end_time)
+                if slot.end_time is not None
+                else existing_start + 1
+            )
+
+            if new_start < existing_end and new_end > existing_start:
+                return slot
+
+        return None

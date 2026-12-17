@@ -58,23 +58,22 @@
             "task_id": 16,
             "title": "dr",
             "priority": "High",
-            "completed": false
+            "completed": true
         },
         {
             "task_id": 17,
             "title": "eat",
             "priority": "High",
             "completed": false
+        },
+        {
+            "task_id": 18,
+            "title": "speak",
+            "priority": "Medium",
+            "completed": true
         }
     ],
     "timetable": [
-        {
-            "day": "Monday",
-            "time": "16:00",
-            "end_time": "17:00",
-            "task_name": "play",
-            "series_id": null
-        },
         {
             "day": "Sunday",
             "time": "12:30",
@@ -91,32 +90,25 @@
         },
         {
             "day": "Tuesday",
-            "time": "23:00",
-            "end_time": "23:30",
-            "task_name": "write",
-            "series_id": "69d026a7-dc70-4a44-b138-e7582b90bad2"
+            "time": "10:00",
+            "end_time": "12:00",
+            "task_name": "read",
+            "series_id": "5a50d9e3-1116-4af7-9118-8b71ef12b19c"
         },
         {
-            "day": "Thursday",
-            "time": "23:00",
-            "end_time": "23:30",
+            "day": "Monday",
+            "time": "11:00",
+            "end_time": "12:00",
             "task_name": "write",
-            "series_id": "69d026a7-dc70-4a44-b138-e7582b90bad2"
+            "series_id": "6d46bfcd-3b7f-4986-8e29-8ae19fb943c9"
         },
         {
-            "day": "Wednesday",
-            "time": "23:00",
-            "end_time": "23:30",
-            "task_name": "write",
-            "series_id": "69d026a7-dc70-4a44-b138-e7582b90bad2"
-        },
-        {
-            "day": "Friday",
-            "time": "23:00",
-            "end_time": "23:30",
-            "task_name": "write",
-            "series_id": "69d026a7-dc70-4a44-b138-e7582b90bad2"
+            "day": "Monday",
+            "time": "09:00",
+            "end_time": null,
+            "task_name": "trek",
+            "series_id": "33f508a6-8023-4a09-bc12-1d3cbd945d42"
         }
     ],
-    "next_id": 18
+    "next_id": 19
 }
