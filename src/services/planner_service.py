@@ -73,18 +73,30 @@ class PlannerService:
             del self.timetable[index]
 
     def edit_timetable_slot(
-        self, index, new_day, new_time, new_task, new_end_time=None
-    ):
+        self,
+        index: int,
+        new_day: str,
+        new_time: str,
+        new_task: str,
+        new_end_time: str | None = None,
+    ) -> None:
+        """Edit a timetable event after validating the new details."""
+        if not 0 <= index < len(self.timetable):
+            raise IndexError("Timetable event index is invalid.")
 
-        if 0 <= index < len(self.timetable):
-            slot = self.timetable[index]
+        existing_slot = self.timetable[index]
 
-            slot.day = new_day
-            slot.time = new_time
-            slot.task_name = new_task
+        end_time = new_end_time if new_end_time is not None else existing_slot.end_time
 
-            if new_end_time is not None:
-                slot.end_time = new_end_time
+        updated_slot = TimetableSlot(
+            day=new_day,
+            time=new_time,
+            task_name=new_task,
+            end_time=end_time,
+            series_id=existing_slot.series_id,
+        )
+
+        self.timetable[index] = updated_slot
 
     def find_time_conflict(
         self,

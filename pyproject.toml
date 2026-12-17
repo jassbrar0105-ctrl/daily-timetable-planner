@@ -16,6 +16,10 @@ dependencies = [
     "streamlit-calendar"
 ]
 
+[project.scripts]
+daily-planner = "src.cli:main"
+
+
 [project.optional-dependencies]
 dev = [
     "pytest",

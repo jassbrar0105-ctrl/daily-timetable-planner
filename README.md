@@ -90,17 +90,49 @@ python -m pip install -r requirements.txt
 
 ## Running the Application
 
-From the project root, execute:
+Launch the Streamlit application from the project root:
 
+```bash
 python -m streamlit run src/ui/streamlit_app.py
+```
 
-The application will open in a web browser.
+Streamlit will provide a local URL for accessing the application in a web browser.
+
+## Running Using the CLI Entry Point
+
+The project provides an installable command-line entry point.
+
+### Installation
+
+Install the project:
+
+```powershell
+python -m pip install -e .
+```
+
+### Launch the Application
+
+Run:
+
+```powershell
+daily-planner
+```
+
+The `daily-planner` command launches the Streamlit application.
+
+The CLI launcher is implemented in `src/cli.py` and registered in `pyproject.toml` using `[project.scripts]`.
 
 ## Running Automated Tests
 
-Execute:
+Run all automated tests:
 
+```bash
 python -m pytest tests/ -v
+```
+
+The project currently contains 38 automated tests.
+
+All 38 tests passed in the latest verification.
 
 ## Measuring Test Coverage
 
@@ -108,16 +140,15 @@ Execute:
 
 python -m pytest tests/ --cov=src.models --cov=src.services --cov-report=term-missing
 
-## Testing Results
+### Testing Results
 
-At the time of documentation:
+- Automated tests: 38
+- Passing tests: 38
+- Models and services statement coverage: 96%
+- Code quality: Ruff checks passed
+- Python package: Successfully built
 
-- Automated tests: 36
-- Passing tests: 36
-- Models and services statement coverage: 98%
-
-Note: The coverage percentage does not include
-the Streamlit user interface.
+Note: Coverage excludes the Streamlit user interface.
 
 ## Data Persistence
 

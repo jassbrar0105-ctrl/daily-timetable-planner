@@ -4,6 +4,7 @@ import sys
 from datetime import date, timedelta
 from datetime import time as dt_time
 from html import escape
+from itertools import pairwise
 
 import streamlit as st
 
@@ -59,8 +60,17 @@ if "task_draft" not in st.session_state:
     st.session_state.task_draft = {}
 
 
-def save_data():
-    StorageService.save(planner)
+def save_data() -> None:
+    """Save planner data and display a friendly message if saving fails."""
+    try:
+        StorageService.save(planner)
+    except OSError:
+        st.error(
+            "Unable to save your changes. "
+            "Please check that the data folder is writable "
+            "and sufficient disk space is available."
+        )
+        st.stop()
 
 
 def open_dialog(action, index=None):
@@ -732,7 +742,7 @@ else:
     # Compress gaps that contain no events.
     row_heights = []
 
-    for start, end in zip(boundaries, boundaries[1:]):
+    for start, end in pairwise(boundaries):
         occupied = any(
             event["start"] < end and event["end"] > start for event in events
         )
@@ -884,7 +894,7 @@ else:
         )
 
     # Display time labels for occupied periods.
-    for row_index, (start, end) in enumerate(zip(boundaries, boundaries[1:])):
+    for row_index, (start, end) in enumerate(pairwise(boundaries)):
         occupied = any(
             event["start"] < end and event["end"] > start for event in events
         )

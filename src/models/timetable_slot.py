@@ -30,6 +30,9 @@ class TimetableSlot:
         if not isinstance(task_name, str) or not task_name.strip():
             raise ValueError("Event title cannot be empty.")
 
+        if not isinstance(time, str):
+            raise TypeError("Time must be a string.")
+
         self._validate_time(time)
 
         if end_time is not None:
@@ -49,7 +52,7 @@ class TimetableSlot:
         """Validate a time string in 24-hour HH:MM format."""
 
         if not isinstance(value, str):
-            raise ValueError("Time must be a string.")
+            raise TypeError("Time must be a string.")
 
         try:
             parsed_time = datetime.strptime(value, "%H:%M")

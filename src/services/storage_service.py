@@ -24,11 +24,15 @@ class StorageService:
         logger.debug("Preparing planner data for saving.")
 
         try:
+            directory = os.path.dirname(cls.FILE_PATH)
+
+            if directory:
+                os.makedirs(directory, exist_ok=True)
+
             with open(cls.FILE_PATH, "w", encoding="utf-8") as file:
                 json.dump(data, file, indent=4)
 
             logger.info("Planner data saved successfully.")
-
         except OSError:
             logger.exception("Failed to save planner data.")
             raise

@@ -104,3 +104,24 @@ def test_load_corrupted_json(temporary_storage):
 
     assert planner.tasks == []
     assert planner.timetable == []
+
+
+def test_save_creates_missing_directory(tmp_path, monkeypatch):
+    """Verify that saving automatically creates a missing directory."""
+    nested_directory = tmp_path / "new_data"
+    file_path = nested_directory / "planner_data.json"
+
+    monkeypatch.setattr(StorageService, "FILE_PATH", str(file_path))
+
+    planner = PlannerService()
+    planner.add_task("Study Python", "High")
+
+    StorageService.save(planner)
+
+    assert nested_directory.is_dir()
+    assert file_path.is_file()
+
+    with open(file_path, "r", encoding="utf-8") as file:
+        saved_data = json.load(file)
+
+    assert saved_data["tasks"][0]["title"] == "Study Python"
