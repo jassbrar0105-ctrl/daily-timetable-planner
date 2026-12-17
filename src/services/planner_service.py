@@ -31,9 +31,15 @@ class PlannerService:
             if task.task_id == task_id:
                 task.mark_completed()
 
-    def add_timetable_slot(self, time, task_name):
+    def add_timetable_slot(self, day, time, task_name, end_time=None, series_id=None):
 
-        slot = TimetableSlot(time, task_name)
+        slot = TimetableSlot(
+            day=day,
+            time=time,
+            task_name=task_name,
+            end_time=end_time,
+            series_id=series_id,
+        )
 
         self.timetable.append(slot)
 
@@ -51,8 +57,16 @@ class PlannerService:
         if 0 <= index < len(self.timetable):
             del self.timetable[index]
 
-    def edit_timetable_slot(self, index, new_time, new_task):
+    def edit_timetable_slot(
+        self, index, new_day, new_time, new_task, new_end_time=None
+    ):
 
         if 0 <= index < len(self.timetable):
-            self.timetable[index].time = new_time
-            self.timetable[index].task_name = new_task
+            slot = self.timetable[index]
+
+            slot.day = new_day
+            slot.time = new_time
+            slot.task_name = new_task
+
+            if new_end_time is not None:
+                slot.end_time = new_end_time

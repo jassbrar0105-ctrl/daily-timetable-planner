@@ -1,236 +1,756 @@
-import streamlit as st
-import sys
 import os
-from datetime import datetime
+import sys
+from datetime import time as dt_time
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+import streamlit as st
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from src.services.planner_service import PlannerService
 from src.services.storage_service import StorageService
 
+st.set_page_config(page_title="Weekly Planner", layout="wide")
+
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+PRIORITIES = ["High", "Medium", "Low"]
+
+# --------------------------------
+# INITIALISE APPLICATION
+# --------------------------------
+
 if "planner" not in st.session_state:
     planner = PlannerService()
-
     StorageService.load(planner)
-
     st.session_state.planner = planner
 
 planner = st.session_state.planner
 
-st.title("Daily Timetable Planner & Tracker")
+if "dialog_action" not in st.session_state:
+    st.session_state.dialog_action = None
 
-# ---------------------------
-# ADD TASK
-# ---------------------------
+if "dialog_index" not in st.session_state:
+    st.session_state.dialog_index = None
 
-task_title = st.text_input("Task Title", key="task_title")
+if "wizard_step" not in st.session_state:
+    st.session_state.wizard_step = 1
 
-priority = st.selectbox("Priority", ["High", "Medium", "Low"], key="priority")
+if "event_draft" not in st.session_state:
+    st.session_state.event_draft = {}
 
-if st.button("Add Task"):
-    if not task_title.strip():
-        st.error("Task title cannot be empty.")
+if "task_draft" not in st.session_state:
+    st.session_state.task_draft = {}
 
-    else:
-        planner.add_task(task_title, priority)
 
-        StorageService.save(planner)
+def save_data():
+    StorageService.save(planner)
 
-        st.success("Task Added")
 
-        st.rerun()
+def open_dialog(action, index=None):
+    clear_edit_draft()
+    st.session_state.dialog_action = action
+    st.session_state.dialog_index = index
+    st.session_state.wizard_step = 1
 
-# ---------------------------
-# TASK LIST
-# ---------------------------
+    if action == "create_event":
+        st.session_state.event_draft = {}
 
-st.header("Tasks")
+    if action == "create_task":
+        st.session_state.task_draft = {}
 
-priority_order = {"High": 1, "Medium": 2, "Low": 3}
 
-sorted_tasks = sorted(planner.tasks, key=lambda task: priority_order[task.priority])
+def close_dialog():
+    clear_edit_draft()
+    st.session_state.dialog_action = None
+    st.session_state.dialog_index = None
+    st.session_state.wizard_step = 1
+    st.rerun()
 
-for task in sorted_tasks:
 
-    if task.completed:
-        continue
-    col1, col2, col3, col4, col5 = st.columns(5)
+def valid_title(title):
+    return bool(title.strip())
 
-    col1.write(f"{task.title}")
 
-    col2.write(f"{task.priority}")
+# --------------------------------
+# TEMPORARY EDITING
+# --------------------------------
 
-    if col3.button("Edit", key=f"edit_task_{task.task_id}"):
-        st.session_state.edit_task_id = task.task_id
 
-    if col4.button("Complete", key=f"complete_{task.task_id}"):
-        planner.complete_task(task.task_id)
+def update_draft(field, widget_key):
+    st.session_state.edit_draft[field] = st.session_state[widget_key]
 
-        StorageService.save(planner)
 
-        st.rerun()
+def start_edit_draft(kind, values):
+    if st.session_state.get("edit_draft_kind") != kind:
+        st.session_state.edit_draft = values.copy()
+        st.session_state.edit_draft_kind = kind
+        st.session_state.edit_version = st.session_state.get("edit_version", 0) + 1
 
-    if col5.button("Delete", key=f"delete_{task.task_id}"):
-        planner.delete_task(task.task_id)
 
-        StorageService.save(planner)
+def clear_edit_draft():
+    st.session_state.edit_draft_kind = None
+    st.session_state.edit_draft = {}
 
-        st.rerun()
 
-if not any(
-    not task.completed
-    for task in planner.tasks
-):
+def valid_duration(start_time, end_time):
+    if start_time is None:
+        return False
 
-    st.info(
-        "No pending tasks."
-    )
+    if end_time is None:
+        return True
 
-# ---------------------------
-# EDIT TASK
-# ---------------------------
+    return start_time < end_time
 
-if "edit_task_id" in st.session_state:
-    st.divider()
 
-    st.subheader("Editing Task")
+def find_time_conflict(day, start_time, end_time, exclude_indices=None):
 
-    task = next(
-        (
-            task
-            for task in planner.tasks
-            if task.task_id == st.session_state.edit_task_id
-        ),
-        None,
-    )
+    excluded = set(exclude_indices or [])
 
-    if task:
-        edit_title = st.text_input(
-            "Task Title", value=task.title, key="edit_task_title"
+    def to_minutes(value):
+        hours, minutes = map(int, value.split(":"))
+        return hours * 60 + minutes
+
+    new_start = to_minutes(start_time)
+
+    # Without an end time, reserve the starting minute.
+    new_end = to_minutes(end_time) if end_time is not None else new_start + 1
+
+    for index, slot in enumerate(planner.timetable):
+        if index in excluded:
+            continue
+
+        if slot.day != day:
+            continue
+
+        existing_start = to_minutes(slot.time)
+
+        existing_end = (
+            to_minutes(slot.end_time)
+            if slot.end_time is not None
+            else existing_start + 1
         )
 
-        edit_priority = st.selectbox(
-            "Priority",
-            ["High", "Medium", "Low"],
-            index=["High", "Medium", "Low"].index(task.priority),
-            key="edit_priority",
+        if new_start < existing_end and new_end > existing_start:
+            return slot
+
+    return None
+
+
+# --------------------------------
+# CREATE AND EDIT POP-UP
+# --------------------------------
+
+
+@st.dialog("Planner", width="medium", dismissible=False)
+def planner_dialog():
+
+    action = st.session_state.dialog_action
+    step = st.session_state.wizard_step
+
+    # --------------------------------
+    # CREATE EVENT
+    # --------------------------------
+
+    if action == "create_event":
+        import uuid
+
+        draft = st.session_state.event_draft
+        st.subheader(f"Create Event - Step {step} of 3")
+
+        # STEP 1: TITLE
+        if step == 1:
+            title = st.text_input(
+                "Event Title", value=draft.get("title", ""), key="event_title_input"
+            )
+
+            if st.button("Next", key="event_title_next"):
+                if not valid_title(title):
+                    st.error("Event title cannot be empty.")
+
+                else:
+                    draft["title"] = title.strip()
+                    st.session_state.wizard_step = 2
+                    st.rerun()
+
+        # STEP 2: START AND END TIME
+        elif step == 2:
+            start_value = st.time_input(
+                "Start Time",
+                value=draft.get("start_time", dt_time(9, 0)),
+                key="event_start_input",
+            )
+
+            has_end_time = st.checkbox(
+                "Specify an end time",
+                value=draft.get("end_time") is not None,
+                key="event_has_end_time",
+            )
+
+            end_value = None
+
+            if has_end_time:
+                end_value = st.time_input(
+                    "End Time",
+                    value=draft.get("end_time") or dt_time(10, 0),
+                    key="event_end_input",
+                )
+
+            col1, col2 = st.columns(2)
+
+            if col1.button("Back", key="event_time_back"):
+                st.session_state.wizard_step = 1
+                st.rerun()
+
+            if col2.button("Next", key="event_time_next"):
+                if not valid_duration(start_value, end_value):
+                    st.error("End time must be later than start time.")
+
+                else:
+                    draft["start_time"] = start_value
+                    draft["end_time"] = end_value
+
+                    st.session_state.wizard_step = 3
+                    st.rerun()
+
+        # STEP 3: SELECT DAYS
+        elif step == 3:
+            selected_days = st.multiselect(
+                "Select Days",
+                DAYS,
+                default=draft.get("days", []),
+                key="event_days_input",
+            )
+
+            col1, col2 = st.columns(2)
+
+            if col1.button("Back", key="event_days_back"):
+                draft["days"] = selected_days
+                st.session_state.wizard_step = 2
+                st.rerun()
+
+            if col2.button("Create Event", key="create_event_button", type="primary"):
+                if not selected_days:
+                    st.error("Select at least one day.")
+
+                else:
+                    start_time = draft["start_time"].strftime("%H:%M")
+
+                    end_time = (
+                        draft["end_time"].strftime("%H:%M")
+                        if draft.get("end_time") is not None
+                        else None
+                    )
+                    conflicts = []
+
+                    for day in selected_days:
+                        conflict = find_time_conflict(day, start_time, end_time)
+
+                        if conflict is not None:
+                            conflicts.append(
+                                f"{day}: "
+                                f"{conflict.task_name} "
+                                f"({conflict.time} - "
+                                f"{conflict.end_time})"
+                            )
+
+                    if conflicts:
+                        st.error("The event overlaps existing events:")
+
+                        for conflict in conflicts:
+                            st.write(conflict)
+
+                    else:
+                        series_id = str(uuid.uuid4())
+
+                        for day in selected_days:
+                            planner.add_timetable_slot(
+                                day=day,
+                                time=start_time,
+                                task_name=draft["title"],
+                                end_time=end_time,
+                                series_id=series_id,
+                            )
+
+                        save_data()
+                        close_dialog()
+
+    # --------------------------------
+    # CREATE TASK
+    # --------------------------------
+
+    elif action == "create_task":
+        draft = st.session_state.task_draft
+
+        st.subheader(f"Create Task - Step {step} of 2")
+
+        if step == 1:
+            title = st.text_input(
+                "Task Title", value=draft.get("title", ""), key="task_title_input"
+            )
+
+            if st.button("Next", key="task_title_next"):
+                if not valid_title(title):
+                    st.error("Task title cannot be empty.")
+
+                else:
+                    draft["title"] = title.strip()
+                    st.session_state.wizard_step = 2
+                    st.rerun()
+
+        elif step == 2:
+            priority = st.selectbox("Priority", PRIORITIES, key="task_priority_input")
+
+            col1, col2 = st.columns(2)
+
+            if col1.button("Back", key="task_priority_back"):
+                st.session_state.wizard_step = 1
+                st.rerun()
+
+            if col2.button("Create Task", key="create_task_button", type="primary"):
+                title = draft.get("title", "")
+
+                if not valid_title(title):
+                    st.error("Task title is missing.")
+                    st.session_state.wizard_step = 1
+                    st.rerun()
+
+                else:
+                    planner.add_task(title, priority)
+
+                    save_data()
+                    close_dialog()
+
+    # --------------------------------
+    # EVENT OPTIONS
+    # --------------------------------
+
+    elif action == "event_options":
+        index = st.session_state.dialog_index
+
+        if not 0 <= index < len(planner.timetable):
+            close_dialog()
+
+        slot = planner.timetable[index]
+        st.subheader(slot.task_name)
+        st.write(f"Day: {slot.day}")
+        time_label = slot.time
+
+        if slot.end_time is not None:
+            time_label += f" - {slot.end_time}"
+
+        st.write(f"Time: {time_label}")
+        st.divider()
+        col1, col2 = st.columns(2)
+
+        if col1.button("Edit Event", key="open_event_editor"):
+            st.session_state.dialog_action = "edit_event"
+            st.rerun()
+
+        if col2.button("Delete Event", key="open_delete_confirmation"):
+            st.session_state.dialog_action = "delete_event"
+            st.rerun()
+
+    # --------------------------------
+    # DELETE EVENT
+    # --------------------------------
+
+    elif action == "delete_event":
+        index = st.session_state.dialog_index
+
+        if not 0 <= index < len(planner.timetable):
+            close_dialog()
+
+        slot = planner.timetable[index]
+
+        st.subheader("Delete Event")
+
+        st.write(f"Event: {slot.task_name}")
+
+        # Find occurrences of the same event
+        if slot.series_id is not None:
+            related_indices = [
+                i
+                for i, item in enumerate(planner.timetable)
+                if item.series_id == slot.series_id
+            ]
+
+        else:
+            related_indices = [index]
+
+        available_days = [
+            day
+            for day in DAYS
+            if any(planner.timetable[i].day == day for i in related_indices)
+        ]
+
+        selected_days = st.multiselect(
+            "Select days to delete the event from",
+            available_days,
+            default=[slot.day],
+            key=f"delete_days_{index}",
         )
 
         col1, col2 = st.columns(2)
 
-        if col1.button("Save Changes", key="save_task_changes"):
-            if not edit_title.strip():
-                st.error("Task title cannot be empty.")
-
-                st.stop()
-
-            planner.edit_task(task.task_id, edit_title, edit_priority)
-
-            StorageService.save(planner)
-
-            del st.session_state.edit_task_id
-
-            st.success("Task Updated")
-
+        if col1.button("Cancel", key="cancel_event_delete"):
+            st.session_state.dialog_action = "event_options"
             st.rerun()
 
-        if col2.button("Cancel", key="cancel_task_edit"):
-            del st.session_state.edit_task_id
+        if col2.button("Delete Selected", key="confirm_event_delete", type="primary"):
+            if not selected_days:
+                st.error("Select at least one day.")
 
-            st.rerun()
+            else:
+                indices_to_delete = [
+                    i
+                    for i in related_indices
+                    if planner.timetable[i].day in selected_days
+                ]
 
-# ---------------------------
-# ADD TIMETABLE SLOT
-# ---------------------------
+                for i in sorted(indices_to_delete, reverse=True):
+                    planner.delete_timetable_slot(i)
 
-st.header("Add Timetable Slot")
+                save_data()
+                close_dialog()
 
-time = st.text_input("Time (HH:MM)", key="slot_time")
+    # --------------------------------
+    # EDIT EVENT
+    # --------------------------------
 
-activity = st.text_input("Activity", key="slot_activity")
+    elif action == "edit_event":
+        index = st.session_state.dialog_index
 
-if st.button("Add Timetable Slot"):
-    try:
-        datetime.strptime(time, "%H:%M")
+        if not 0 <= index < len(planner.timetable):
+            close_dialog()
 
-        planner.add_timetable_slot(time, activity)
+        slot = planner.timetable[index]
 
-        StorageService.save(planner)
+        if slot.series_id is not None:
+            related_indices = [
+                i
+                for i, item in enumerate(planner.timetable)
+                if item.series_id == slot.series_id
+            ]
 
-        st.success("Timetable Slot Added")
+        else:
+            related_indices = [index]
 
-        st.rerun()
+        current_days = [
+            day
+            for day in DAYS
+            if any(planner.timetable[i].day == day for i in related_indices)
+        ]
 
-    except ValueError:
-        st.error("Time must be in HH:MM format (24-hour clock)")
-
-# ---------------------------
-# TODAY'S SCHEDULE
-# ---------------------------
-
-st.header("Today's Schedule")
-
-if len(planner.timetable) == 0:
-    st.info("No schedule added yet.")
-
-else:
-    sorted_slots = sorted(enumerate(planner.timetable), key=lambda x: x[1].time)
-
-    for index, slot in sorted_slots:
-        col1, col2, col3 = st.columns([5, 1, 1])
-
-        col1.write(f"{slot.time} - {slot.task_name}")
-
-        if col2.button("Edit", key=f"edit_slot_{index}"):
-            st.session_state.edit_index = index
-
-        if col3.button("Delete", key=f"delete_slot_{index}"):
-            planner.delete_timetable_slot(index)
-
-            StorageService.save(planner)
-
-            st.rerun()
-
-# ---------------------------
-# EDIT SCHEDULE SLOT
-# ---------------------------
-
-if "edit_index" in st.session_state:
-    st.divider()
-
-    st.subheader("Editing Schedule Slot")
-
-    slot = planner.timetable[st.session_state.edit_index]
-
-    edit_time = st.text_input("Time (HH:MM)", value=slot.time, key="edit_time")
-
-    edit_activity = st.text_input("Activity", value=slot.task_name, key="edit_activity")
-
-    col1, col2 = st.columns(2)
-
-    if col1.button("Save Changes", key="save_slot_changes"):
-        try:
-            datetime.strptime(edit_time, "%H:%M")
-
-        except ValueError:
-            st.error("Time must be in HH:MM 24-hour format.")
-
-            st.stop()
-
-        planner.edit_timetable_slot(
-            st.session_state.edit_index, edit_time, edit_activity
+        start_edit_draft(
+            ("event", index),
+            {
+                "title": slot.task_name,
+                "start": slot.time,
+                "end": slot.end_time,
+                "days": current_days,
+            },
         )
 
-        StorageService.save(planner)
+        draft = st.session_state.edit_draft
+        version = st.session_state.edit_version
 
-        del st.session_state.edit_index
+        st.subheader("Edit Event")
 
-        st.success("Schedule Updated")
+        choice = st.radio(
+            "What would you like to edit?",
+            ["Title", "Time", "Days"],
+            key=f"event_choice_{version}",
+        )
 
-        st.rerun()
+        # EDIT TITLE
+        if choice == "Title":
+            key = f"event_title_{version}"
 
-    if col2.button("Cancel", key="cancel_slot_edit"):
-        del st.session_state.edit_index
+            st.text_input(
+                "Event Title",
+                value=draft["title"],
+                key=key,
+                on_change=update_draft,
+                args=("title", key),
+            )
 
-        st.rerun()
+        # EDIT TIME
+        elif choice == "Time":
+            start_hour, start_minute = map(int, draft["start"].split(":"))
+            start_key = f"event_start_{version}"
+            selected_start = st.time_input(
+                "Start Time", value=dt_time(start_hour, start_minute), key=start_key
+            )
 
+            has_end = st.checkbox(
+                "Specify an end time",
+                value=draft["end"] is not None,
+                key=f"event_has_end_{version}",
+            )
+
+            selected_end = None
+
+            if has_end:
+                if draft["end"] is not None:
+                    end_hour, end_minute = map(int, draft["end"].split(":"))
+                    default_end = dt_time(end_hour, end_minute)
+
+                else:
+                    default_end = dt_time(10, 0)
+
+                selected_end = st.time_input(
+                    "End Time", value=default_end, key=f"event_end_{version}"
+                )
+
+            draft["start"] = selected_start.strftime("%H:%M")
+            draft["end"] = (
+                selected_end.strftime("%H:%M") if selected_end is not None else None
+            )
+
+        # EDIT DAYS
+        elif choice == "Days":
+            key = f"event_days_{version}"
+
+            st.multiselect(
+                "Select Days",
+                DAYS,
+                default=draft["days"],
+                key=key,
+                on_change=update_draft,
+                args=("days", key),
+            )
+
+        st.caption("Changes are saved when you select Save Changes.")
+        col1, col2 = st.columns(2)
+
+        # FINAL SAVE
+        if col1.button("Save Changes", key="save_event_changes", type="primary"):
+            new_title = draft["title"].strip()
+            new_start = draft["start"]
+            new_end = draft["end"]
+            new_days = draft["days"]
+
+            if not new_title:
+                st.error("Event title cannot be empty.")
+
+            elif not valid_duration(new_start, new_end):
+                st.error("End time must be later than start time.")
+
+            elif not new_days:
+                st.error("Select at least one day.")
+
+            else:
+                conflicts = []
+                for day in new_days:
+                    conflict = find_time_conflict(
+                        day, new_start, new_end, exclude_indices=related_indices
+                    )
+
+                    if conflict is not None:
+                        conflicts.append(f"{day}: {conflict.task_name}")
+
+                if conflicts:
+                    st.error("The event overlaps existing events.")
+
+                    for conflict in conflicts:
+                        st.write(conflict)
+
+                else:
+                    import uuid
+
+                    series_id = slot.series_id or str(uuid.uuid4())
+
+                    # Remove old occurrences
+                    for i in sorted(related_indices, reverse=True):
+                        planner.delete_timetable_slot(i)
+
+                    # Create updated occurrences
+                    for day in new_days:
+                        planner.add_timetable_slot(
+                            day=day,
+                            time=new_start,
+                            task_name=new_title,
+                            end_time=new_end,
+                            series_id=series_id,
+                        )
+                    save_data()
+                    close_dialog()
+
+        # CANCEL
+        if col2.button("Cancel", key="cancel_event_edit"):
+            clear_edit_draft()
+            st.session_state.dialog_action = "event_options"
+            st.rerun()
+
+    # --------------------------------
+    # EDIT TASK
+    # --------------------------------
+
+    elif action == "edit_task":
+        task_id = st.session_state.dialog_index
+        task = next((item for item in planner.tasks if item.task_id == task_id), None)
+
+        if task is None:
+            close_dialog()
+
+        start_edit_draft(
+            ("task", task_id), {"title": task.title, "priority": task.priority}
+        )
+
+        draft = st.session_state.edit_draft
+        version = st.session_state.edit_version
+
+        st.subheader("Edit Task")
+
+        choice = st.radio(
+            "What would you like to edit?",
+            ["Title", "Priority"],
+            key=f"task_choice_{version}",
+        )
+
+        # EDIT TITLE
+        if choice == "Title":
+            key = f"task_title_{version}"
+
+            st.text_input(
+                "Task Title",
+                value=draft["title"],
+                key=key,
+                on_change=update_draft,
+                args=("title", key),
+            )
+
+        # EDIT PRIORITY
+        elif choice == "Priority":
+            key = f"task_priority_{version}"
+
+            st.selectbox(
+                "Priority",
+                PRIORITIES,
+                index=PRIORITIES.index(draft["priority"]),
+                key=key,
+                on_change=update_draft,
+                args=("priority", key),
+            )
+
+        st.caption("Changes are saved when you select Save Changes.")
+        col1, col2 = st.columns(2)
+
+        # FINAL SAVE
+        if col1.button("Save Changes", key="save_task_changes", type="primary"):
+            new_title = draft["title"].strip()
+            new_priority = draft["priority"]
+
+            if not new_title:
+                st.error("Task title cannot be empty.")
+
+            else:
+                planner.edit_task(task.task_id, new_title, new_priority)
+
+                save_data()
+                close_dialog()
+
+        # CANCEL
+        if col2.button("Cancel", key="cancel_task_edit"):
+            close_dialog()
+
+
+# --------------------------------
+# WEEKLY TIMETABLE
+# --------------------------------
+
+st.title("Weekly Planner")
+st.header("Timetable")
+
+all_times = sorted({slot.time for slot in planner.timetable})
+heading_columns = st.columns([0.8] + [1] * 7)
+heading_columns[0].markdown("**Time**")
+
+for i, day in enumerate(DAYS):
+    heading_columns[i + 1].markdown(f"**{day[:3]}**")
+
+st.divider()
+
+if not all_times:
+    st.info("No events scheduled.")
+
+for event_time in all_times:
+    row = st.columns([0.8] + [1] * 7)
+
+    row[0].markdown(f"**{event_time}**")
+
+    for day_index, day in enumerate(DAYS):
+        matching = [
+            (index, slot)
+            for index, slot in enumerate(planner.timetable)
+            if slot.day == day and slot.time == event_time
+        ]
+
+        with row[day_index + 1]:
+            for index, slot in matching:
+                time_label = slot.time
+
+                if slot.end_time is not None:
+                    time_label += f" - {slot.end_time}"
+
+                if st.button(
+                    f"{slot.task_name}\n\n{time_label}",
+                    key=f"event_tile_{index}",
+                    use_container_width=True,
+                ):
+                    open_dialog("event_options", index)
+
+st.divider()
+
+if st.button("+ Add Event", key="add_event_button"):
+    open_dialog("create_event")
+
+# --------------------------------
+# TASKS
+# --------------------------------
+
+st.divider()
+st.header("Tasks")
+priority_order = {"High": 1, "Medium": 2, "Low": 3}
+
+pending_tasks = sorted(
+    [task for task in planner.tasks if not task.completed],
+    key=lambda task: priority_order.get(task.priority, 99),
+)
+
+if not pending_tasks:
+    st.info("No tasks remaining.")
+
+for task in pending_tasks:
+    with st.container(border=True):
+        col1, col2, col3, col4, col5 = st.columns([3, 1.5, 1, 1.3, 1])
+
+        col1.write(task.title)
+        col2.write(task.priority)
+
+        if col3.button("Edit", key=f"edit_task_{task.task_id}"):
+            open_dialog("edit_task", task.task_id)
+
+        if col4.button("Complete", key=f"complete_task_{task.task_id}"):
+            planner.complete_task(task.task_id)
+
+            save_data()
+            st.rerun()
+
+        if col5.button("Delete", key=f"delete_task_{task.task_id}"):
+            planner.delete_task(task.task_id)
+
+            save_data()
+            st.rerun()
+
+st.write("")
+
+if st.button("+ Add Task", key="add_task_button"):
+    open_dialog("create_task")
+
+# --------------------------------
+# DISPLAY POP-UP
+# --------------------------------
+
+if st.session_state.dialog_action is not None:
+    planner_dialog()
