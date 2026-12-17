@@ -1,6 +1,9 @@
+import logging
 import os
 import sys
+from datetime import date, timedelta
 from datetime import time as dt_time
+from html import escape
 
 import streamlit as st
 
@@ -9,6 +12,10 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 from src.services.planner_service import PlannerService
 from src.services.storage_service import StorageService
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
 st.set_page_config(page_title="Weekly Planner", layout="wide")
 
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -21,7 +28,17 @@ PRIORITIES = ["High", "Medium", "Low"]
 
 if "planner" not in st.session_state:
     planner = PlannerService()
-    StorageService.load(planner)
+
+    try:
+        StorageService.load(planner)
+
+    except (OSError, ValueError, TypeError, KeyError):
+        st.error(
+            "Unable to load your saved planner data. "
+            "Please check the data file before continuing."
+        )
+        st.stop()
+
     st.session_state.planner = planner
 
 planner = st.session_state.planner
@@ -676,43 +693,270 @@ def planner_dialog():
 st.title("Weekly Planner")
 st.header("Timetable")
 
-all_times = sorted({slot.time for slot in planner.timetable})
-heading_columns = st.columns([0.8] + [1] * 7)
-heading_columns[0].markdown("**Time**")
 
-for i, day in enumerate(DAYS):
-    heading_columns[i + 1].markdown(f"**{day[:3]}**")
+def time_to_minutes(value):
+    """Convert a 24-hour time string into minutes."""
+    hours, minutes = map(int, value.split(":"))
+    return hours * 60 + minutes
 
-st.divider()
 
-if not all_times:
+def format_minutes(value):
+    """Convert minutes into HH:MM format."""
+    return f"{value // 60:02d}:{value % 60:02d}"
+
+
+events = []
+
+for index, slot in enumerate(planner.timetable):
+    start = time_to_minutes(slot.time)
+
+    if slot.end_time:
+        end = time_to_minutes(slot.end_time)
+    else:
+        end = min(start + 30, 1440)
+
+    events.append(
+        {
+            "index": index,
+            "day": slot.day,
+            "title": slot.task_name,
+            "start": start,
+            "end": end,
+        }
+    )
+
+
+if not events:
     st.info("No events scheduled.")
 
-for event_time in all_times:
-    row = st.columns([0.8] + [1] * 7)
+else:
+    # Collect meaningful time boundaries.
+    boundaries = sorted(
+        {minute for event in events for minute in (event["start"], event["end"])}
+    )
 
-    row[0].markdown(f"**{event_time}**")
+    # Compress gaps that contain no events.
+    row_heights = []
+
+    for start, end in zip(boundaries, boundaries[1:]):
+        occupied = any(
+            event["start"] < end and event["end"] > start for event in events
+        )
+
+        if occupied:
+            height = max(40, (end - start) * 0.6)
+        else:
+            height = 12
+
+        row_heights.append(height)
+
+    grid_rows = " ".join(f"{height}px" for height in row_heights)
+
+    html_parts = [
+        """
+        <style>
+
+        /* MAIN TIMETABLE GRID */
+
+        .planner-grid {
+            display: grid;
+            grid-template-columns: 75px repeat(7, minmax(0, 1fr));
+            gap: 0;
+            width: 100%;
+            color: inherit;
+        }
+
+        /* WEEKDAY HEADINGS */
+
+        .planner-header {
+            font-weight: 700;
+            padding: 10px 5px;
+            text-align: center;
+            border-bottom: 1px solid #555;
+            color: inherit;
+        }
+
+        /* TIME LABELS */
+
+        .planner-time {
+            font-weight: 600;
+            font-size: 14px;
+            padding: 5px;
+            color: inherit;
+            align-self: start;
+            transform: translateY(-50%);
+        }
+
+        .planner-time.first-time {
+            transform: translateY(0);
+        }
+
+        /* EVENT TILES */
+
+        .planner-grid .planner-event {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+
+            padding: 10px;
+            margin: 1px 3px;
+
+            align-self: stretch;
+            box-sizing: border-box;
+
+            background-color: #101D21;
+            border: 1px solid #293B40;
+            border-radius: 11px;
+
+            color: #ffffff;
+            text-decoration: none;
+
+            overflow: hidden;
+            min-width: 0;
+            min-height: 0;
+
+            font-size: 13px;
+            transition: background-color 0.2s ease;
+        }
+
+        /* EVENT HOVER EFFECT */
+
+        .planner-grid .planner-event:hover {
+            background-color: #1A3036;
+            border-color: #3B5960;
+            color: #ffffff;
+            text-decoration: none;
+        }
+
+        /* EVENT TITLE */
+
+        .planner-event-title {
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        /* EVENT TIME */
+
+        .planner-event-time {
+            font-size: 11px;
+            color: #cccccc;
+            margin-top: 5px;
+        }
+
+        /* SMALL SCREEN SUPPORT */
+
+        @media (max-width: 650px) {
+            .planner-grid {
+                grid-template-columns:
+                    48px repeat(7, minmax(0, 1fr));
+            }
+
+            .planner-grid .planner-event {
+                padding: 3px;
+                margin: 1px;
+                font-size: 10px;
+            }
+
+            .planner-event-time {
+                font-size: 9px;
+            }
+        }
+
+        </style>
+        """
+    ]
+
+    html_parts.append(
+        '<div class="planner-grid" style="grid-template-rows: 45px ' + grid_rows + ';">'
+    )
+
+    # Column headings.
+    html_parts.append(
+        '<div class="planner-header" style="grid-column:1;grid-row:1;">Time</div>'
+    )
 
     for day_index, day in enumerate(DAYS):
-        matching = [
-            (index, slot)
-            for index, slot in enumerate(planner.timetable)
-            if slot.day == day and slot.time == event_time
-        ]
+        today = date.today()
+        monday = today - timedelta(days=today.weekday())
 
-        with row[day_index + 1]:
-            for index, slot in matching:
-                time_label = slot.time
+        event_date = monday + timedelta(days=day_index)
 
-                if slot.end_time is not None:
-                    time_label += f" - {slot.end_time}"
+        day_label = f"{day[:3]} {event_date.strftime('%d/%m')}"
 
-                if st.button(
-                    f"{slot.task_name}\n\n{time_label}",
-                    key=f"event_tile_{index}",
-                    use_container_width=True,
-                ):
-                    open_dialog("event_options", index)
+        html_parts.append(
+            f'<div class="planner-header" '
+            f'style="grid-column:{day_index + 2};'
+            f'grid-row:1;">{escape(day_label)}</div>'
+        )
+
+    # Display time labels for occupied periods.
+    for row_index, (start, end) in enumerate(zip(boundaries, boundaries[1:])):
+        occupied = any(
+            event["start"] < end and event["end"] > start for event in events
+        )
+
+        if occupied:
+            time_class = "planner-time first-time" if row_index == 0 else "planner-time"
+            html_parts.append(
+                f'<div class="{time_class}" '
+                f'style="grid-column:1;'
+                f'grid-row:{row_index + 2};">'
+                f"{format_minutes(start)}</div>"
+            )
+
+    # Display the final ending time.
+    final_time = boundaries[-1]
+
+    time_class = "planner-time first-time" if row_index == 0 else "planner-time"
+
+    html_parts.append(
+        f'<div class="{time_class}" '
+        f'style="grid-column:1;'
+        f'grid-row:{row_index + 2};">'
+        f"{format_minutes(start)}</div>"
+    )
+
+    # Show the final ending time.
+    final_time = boundaries[-1]
+
+    html_parts.append(
+        f'<div class="planner-time" '
+        f'style="grid-column:1;'
+        f"grid-row:{len(boundaries)};"
+        f"align-self:end;"
+        f'transform:translateY(75%);">'
+        f"{format_minutes(final_time)}</div>"
+    )
+
+    # Draw events spanning their full duration.
+    for event in events:
+        start_row = boundaries.index(event["start"]) + 2
+        end_row = boundaries.index(event["end"]) + 2
+        column = DAYS.index(event["day"]) + 2
+
+        title = escape(event["title"])
+
+        time_label = (
+            f"{format_minutes(event['start'])} - {format_minutes(event['end'])}"
+        )
+
+        html_parts.append(
+            f'<a class="planner-event" '
+            f'href="?planner_event={event["index"]}" '
+            f'target="_self" '
+            f'style="grid-column:{column};'
+            f'grid-row:{start_row}/{end_row};">'
+            f'<span class="planner-event-title">'
+            f"{title}</span>"
+            f'<span class="planner-event-time">'
+            f"{time_label}</span>"
+            f"</a>"
+        )
+
+    html_parts.append("</div>")
+
+    st.html("".join(html_parts))
+
 
 st.divider()
 
@@ -723,7 +967,6 @@ if st.button("+ Add Event", key="add_event_button"):
 # TASKS
 # --------------------------------
 
-st.divider()
 st.header("Tasks")
 priority_order = {"High": 1, "Medium": 2, "Low": 3}
 
@@ -765,6 +1008,19 @@ if st.button("+ Add Task", key="add_task_button"):
 # --------------------------------
 # DISPLAY POP-UP
 # --------------------------------
+
+selected_event = st.query_params.get("planner_event")
+
+if selected_event is not None:
+    st.query_params.clear()
+
+    try:
+        selected_index = int(selected_event)
+    except (ValueError, TypeError):
+        selected_index = -1
+
+    if 0 <= selected_index < len(planner.timetable):
+        open_dialog("event_options", selected_index)
 
 if st.session_state.dialog_action is not None:
     planner_dialog()

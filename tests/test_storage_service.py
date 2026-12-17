@@ -90,3 +90,17 @@ def test_preserve_next_id(temporary_storage):
     StorageService.load(new_planner)
 
     assert new_planner.next_id == 2
+
+
+def test_load_corrupted_json(temporary_storage):
+    """Verify that invalid JSON raises an appropriate error."""
+
+    temporary_storage.write_text("{invalid json}", encoding="utf-8")
+
+    planner = PlannerService()
+
+    with pytest.raises(json.JSONDecodeError):
+        StorageService.load(planner)
+
+    assert planner.tasks == []
+    assert planner.timetable == []

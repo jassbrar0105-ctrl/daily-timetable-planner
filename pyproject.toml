@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "daily-timetable-planner"
+version = "1.0.0"
+description = "A weekly timetable and task management application"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Jaspreet Kaur Brar" }
+]
+dependencies = [
+    "streamlit",
+    "streamlit-calendar"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "build"
+]
+
+[tool.setuptools]
+packages = [
+    "src",
+    "src.models",
+    "src.services",
+    "src.ui"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = [
+    "src.models",
+    "src.services"
+]
+
+[tool.coverage.report]
+show_missing = true

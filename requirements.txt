@@ -4,3 +4,4 @@ streamlit
 # Testing dependencies
 pytest
 pytest-cov
+streamlit-calendar
