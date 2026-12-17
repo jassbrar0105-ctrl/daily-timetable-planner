@@ -119,6 +119,32 @@ def valid_duration(start_time, end_time):
     return start_time < end_time
 
 
+def get_conflicts(days, start, end, excluded=None):
+    """Find scheduling conflicts for the selected days."""
+    conflicts = []
+
+    for day in days:
+        slot = planner.find_time_conflict(day, start, end, exclude_indices=excluded)
+        if slot:
+            conflicts.append(f"{day}: {slot.task_name}")
+
+    return conflicts
+
+
+def get_related_indices(index):
+    """Find all occurrences belonging to the selected event."""
+    slot = planner.timetable[index]
+
+    if slot.series_id is None:
+        return [index]
+
+    return [
+        i
+        for i, item in enumerate(planner.timetable)
+        if item.series_id == slot.series_id
+    ]
+
+
 # --------------------------------
 # CREATE AND EDIT POP-UP
 # --------------------------------
@@ -257,18 +283,7 @@ def planner_dialog():
                         if draft.get("end_time") is not None
                         else None
                     )
-                    conflicts = []
-
-                    for day in selected_days:
-                        conflict = planner.find_time_conflict(day, start_time, end_time)
-
-                        if conflict is not None:
-                            conflicts.append(
-                                f"{day}: "
-                                f"{conflict.task_name} "
-                                f"({conflict.time} - "
-                                f"{conflict.end_time})"
-                            )
+                    conflicts = get_conflicts(selected_days, start_time, end_time)
 
                     if conflicts:
                         st.error("The event overlaps existing events:")
@@ -398,15 +413,7 @@ def planner_dialog():
         st.write(f"Event: {slot.task_name}")
 
         # Find occurrences of the same event
-        if slot.series_id is not None:
-            related_indices = [
-                i
-                for i, item in enumerate(planner.timetable)
-                if item.series_id == slot.series_id
-            ]
-
-        else:
-            related_indices = [index]
+        related_indices = get_related_indices(index)
 
         available_days = [
             day
@@ -456,15 +463,7 @@ def planner_dialog():
 
         slot = planner.timetable[index]
 
-        if slot.series_id is not None:
-            related_indices = [
-                i
-                for i, item in enumerate(planner.timetable)
-                if item.series_id == slot.series_id
-            ]
-
-        else:
-            related_indices = [index]
+        related_indices = get_related_indices(index)
 
         current_days = [
             day
@@ -571,14 +570,9 @@ def planner_dialog():
                 st.error("Select at least one day.")
 
             else:
-                conflicts = []
-                for day in new_days:
-                    conflict = planner.find_time_conflict(
-                        day, new_start, new_end, exclude_indices=related_indices
-                    )
-
-                    if conflict is not None:
-                        conflicts.append(f"{day}: {conflict.task_name}")
+                conflicts = get_conflicts(
+                    new_days, new_start, new_end, excluded=related_indices
+                )
 
                 if conflicts:
                     st.error("The event overlaps existing events.")
@@ -875,10 +869,10 @@ else:
         '<div class="planner-header" style="grid-column:1;grid-row:1;">Time</div>'
     )
 
-    for day_index, day in enumerate(DAYS):
-        today = date.today()
-        monday = today - timedelta(days=today.weekday())
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
 
+    for day_index, day in enumerate(DAYS):
         event_date = monday + timedelta(days=day_index)
 
         day_label = f"{day[:3]} {event_date.strftime('%d/%m')}"
@@ -903,18 +897,6 @@ else:
                 f'grid-row:{row_index + 2};">'
                 f"{format_minutes(start)}</div>"
             )
-
-    # Display the final ending time.
-    final_time = boundaries[-1]
-
-    time_class = "planner-time first-time" if row_index == 0 else "planner-time"
-
-    html_parts.append(
-        f'<div class="{time_class}" '
-        f'style="grid-column:1;'
-        f'grid-row:{row_index + 2};">'
-        f"{format_minutes(start)}</div>"
-    )
 
     # Show the final ending time.
     final_time = boundaries[-1]
