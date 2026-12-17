@@ -42,19 +42,6 @@ def test_complete_task(planner):
     assert planner.tasks[0].completed is True
 
 
-def test_progress_empty(planner):
-    assert planner.get_progress() == 0
-
-
-def test_progress_calculation(planner):
-    planner.add_task("Task 1")
-    planner.add_task("Task 2")
-
-    planner.complete_task(1)
-
-    assert planner.get_progress() == 50.0
-
-
 def test_add_timetable_slot(planner):
     planner.add_timetable_slot("Monday", "09:00", "Study", "10:00")
 

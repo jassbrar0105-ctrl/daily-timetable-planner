@@ -58,15 +58,6 @@ class PlannerService:
 
         self.timetable.append(slot)
 
-    def get_progress(self):
-
-        if len(self.tasks) == 0:
-            return 0
-
-        completed = sum(task.completed for task in self.tasks)
-
-        return round(completed / len(self.tasks) * 100, 2)
-
     def delete_timetable_slot(self, index):
 
         if 0 <= index < len(self.timetable):
