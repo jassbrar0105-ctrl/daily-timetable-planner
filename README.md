@@ -132,7 +132,7 @@ python -m pytest tests/ -v
 
 The project currently contains 38 automated tests.
 
-All 38 tests passed in the latest verification.
+All 36 tests passed in the latest verification.
 
 ## Measuring Test Coverage
 
@@ -142,8 +142,8 @@ python -m pytest tests/ --cov=src.models --cov=src.services --cov-report=term-mi
 
 ### Testing Results
 
-- Automated tests: 38
-- Passing tests: 38
+- Automated tests: 36
+- Passing tests: 36
 - Models and services statement coverage: 96%
 - Code quality: Ruff checks passed
 - Python package: Successfully built
