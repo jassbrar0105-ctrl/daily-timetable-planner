@@ -130,7 +130,7 @@ Run all automated tests:
 python -m pytest tests/ -v
 ```
 
-The project currently contains 38 automated tests.
+The project currently contains 36 automated tests.
 
 All 36 tests passed in the latest verification.
 
